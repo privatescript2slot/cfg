@@ -1,0 +1,228 @@
+  local config_list = menu["groups"]["misc."]:create_panel_section("configs", "config list", 1, false, true)
+        local config_info = menu["groups"]["misc."]:create_section("configs", "config info", 2, 0.3, 0)
+        local config_editor = menu["groups"]["misc."]:create_section("configs", "config editor", 2, 0.7, 0.3)
+
+        menu_references["config_list"] = config_list
+
+        local config_author = config_info:create_element({
+            ["name"] = "creator: "
+        }, {
+            ["info"] = {}
+        })
+
+        local config_last_updated = config_info:create_element({
+            ["name"] = "last updated: "
+        }, {
+            ["info"] = {}
+        })
+
+        local config_name = config_editor:create_element({
+            ["name"] = "config name"
+        }, {
+            ["textbox"] = {
+                ["flag"] = "!config_name"
+            }
+        })
+
+        local create_config = config_editor:create_element({
+            ["name"] = "create config"
+        }, {
+            ["button"] = {
+                ["fake"] = true
+            }
+        })
+
+        local delete_config = config_editor:create_element({
+            ["name"] = "delete config"
+        }, {
+            ["button"] = {
+                ["confirmation"] = true,
+                ["fake"] = true
+            }
+        })
+
+        local update_config = config_editor:create_element({
+            ["name"] = "update config"
+        }, {
+            ["button"] = {
+                ["confirmation"] = true,
+                ["fake"] = true
+            }
+        })
+
+        local load_config = config_editor:create_element({
+            ["name"] = "load config"
+        }, {
+            ["button"] = {
+                ["confirmation"] = true,
+                ["fake"] = true
+            }
+        })
+
+        local refresh_config_list = config_editor:create_element({
+            ["name"] = "refresh config list"
+        }, {
+            ["button"] = {
+                ["fake"] = true
+            }
+        })
+
+        create_connection(config_list["on_selection_change"], function(config)
+            local config = config or "AbbbbAzbbbbA12z"
+            local path = "juju recode/configs/"..config..".cfg"
+            local data = nil
+            if isfile(path) then
+                data = menu["get_config_data"](readfile(path))
+            end
+            if not data then
+                config_name:set_visible(true)
+                create_config:set_visible(true)
+                load_config:set_visible(false)
+                update_config:set_visible(false)
+                delete_config:set_visible(false)
+                config_author:set_visible(false)
+
+                config_last_updated:set_visible(false)
+                refresh_config_list:set_visible(true)
+            else
+                config_name:set_visible(false)
+                create_config:set_visible(false)
+                load_config:set_visible(true)
+                update_config:set_visible(true)
+                delete_config:set_visible(true)
+                refresh_config_list:set_visible(false)
+                config_last_updated:set_visible(true)
+                config_last_updated:set_info("Text", data["date"])
+
+                local author = data["author"]
+                local username = nil
+
+                if author and tonumber(author) then
+                    local s, data = pcall(function()
+                        local body = request({
+                            ["Url"] = "https://discord-lookup-api-pied.vercel.app/v1/user/"..author,
+                            ["Method"] = "GET",
+                            ["Headers"] = {
+                                ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                                ["Accept"] = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
+                                ["Accept-Language"] = "en-US,en;q=0.9",
+                                ["Connection"] = "keep-alive",
+                                ["Referer"] = "https://www.google.com/",
+                                ["DNT"] = "1",
+                                ["Upgrade-Insecure-Requests"] = "1"
+                            }
+                        })
+
+                        if body and body["StatusCode"] == 200 then
+                            return http_service:JSONDecode(body["Body"])
+                        end
+                    end)
+                    username = (s and data) and "@"..data["username"] or "failed to fetch"
+                    config_author:set_visible(true)
+                    config_author:set_info("Text", username)
+                else
+                    config_author:set_visible(false)
+                    config_author:set_info("Text", "")
+                end
+            end
+        end)
+
+        create_connection(create_config["on_clicked"], function()
+            local selected_config = flags["!config_name"]
+
+            if selected_config and tostring(selected_config) and #selected_config > 0 then
+                menu["save_config"](selected_config)
+
+                config_list:add_item({
+                    ["text"] = selected_config,
+                    ["icons"] = {
+                        config_image_data
+                    }
+                })
+
+                menu["new_notification"](
+                    "successfully created config "..selected_config,
+                    1
+                )
+            end
+        end)
+
+        create_connection(refresh_config_list["on_clicked"], function()
+            local elements = config_list["elements"]
+            for _, element in elements do
+                config_list:remove_item(element["name"], true)
+                elements[_] = nil
+            end
+
+            local configs = menu["get_config_list"]()
+            local current_autoload = menu["autoload"]
+
+            for i = 1, #configs do
+                local config = configs[i]
+                config_list:add_item({
+                    ["text"] = config,
+                    ["icons"] = current_autoload == config and {
+                        autoload,
+                        config_image_data
+                    } or {
+                        config_image_data
+                    }
+                })
+            end
+        end)
+
+        create_connection(delete_config["on_clicked"], function()
+            local selected_config = config_list["selected"]["name"]
+
+            if selected_config and tostring(selected_config) and #selected_config > 0 then
+                config_list:remove_item(selected_config)
+                delfile("juju recode/configs/"..selected_config..".cfg")
+                menu["new_notification"](
+                    "successfully deleted config "..selected_config,
+                    1
+                )
+            end
+        end)
+
+        create_connection(update_config["on_clicked"], function()
+            local selected_config = config_list["selected"]["name"]
+
+            if selected_config and tostring(selected_config) and #selected_config > 0 then
+                menu["save_config"](selected_config)
+                menu["new_notification"](
+                    "successfully updated config "..selected_config,
+                    1
+                )
+            end
+        end)
+
+        create_connection(load_config["on_clicked"], function()
+            local selected_config = config_list["selected"]["name"]
+
+            if selected_config and tostring(selected_config) and #selected_config > 0 then
+                menu["load_config"](selected_config)
+                menu["new_notification"](
+                    "successfully loaded config "..selected_config,
+                    1
+                )
+            end
+        end)
+
+        for _, config in menu.get_config_list() do
+            config_list:add_item({
+                ["text"] = config,
+                ["icons"] = menu["autoload"] == config and {
+                    autoload,
+                    config_image_data
+                } or {
+                    config_image_data
+                }
+            })
+        end
+
+        config_author:set_visible(false)
+        update_config:set_visible(false)
+        config_last_updated:set_visible(false)
+        delete_config:set_visible(false)
+        load_config:set_visible(false)
+    end
